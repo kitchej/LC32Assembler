@@ -322,11 +322,13 @@ def assembler_error(instruction, msg):
         traceback.print_stack()
     sys.exit(7)
 
+
 def general_error(msg, exit_code):
     print(msg)
     if ARGS.debug:
         traceback.print_stack()
     sys.exit(exit_code)
+
 
 def fill_string(size, string=None):
     """
@@ -335,6 +337,7 @@ def fill_string(size, string=None):
     """
     pass
 
+
 def reserve(size):
     """
     .reserve [size in bytes]
@@ -342,12 +345,14 @@ def reserve(size):
     """
     pass
 
+
 def orig(address):
     """
     .orig [memory address]
     Sets start of program in memory
     """
     pass
+
 
 def define(name, value):
     """
@@ -357,16 +362,21 @@ def define(name, value):
     (We'll just add it to the symbol table)
     """
 
+
 def lexical_analysis(lines: list):
     tokens = []
     symbol_table = {}
+    instr_number = 1
     line_no = 1
     for line in [line.split() for line in lines]:
+        if line[0][0] == ';':  # Line is a comment, ignore all
+            line_no += 1
+            continue
         for lexeme in line:
-            if lexeme[0] == '.':  # Directive
+            if lexeme[0] == '.':
+                line_no += 1  # Directive
                 break
-            elif lexeme[0] == ';':  # Comment
-
+            elif lexeme[0] == ';':  # Comment, ignore rest
                 break
             elif lexeme[-1] == ':':  # Label
                 label = lexeme.strip(':')
@@ -375,7 +385,8 @@ def lexical_analysis(lines: list):
                 elif label.upper() in REGISTERS or label.upper() in OPCODES:
                     syntax_error(line_no, msg=f"Label '{label}' is a reserved keyword")
                 else:
-                    symbol_table.update({label: line_no})
+                    symbol_table.update({label: instr_number})
+                line_no += 1
 
             elif lexeme[0] == '$':  # Hex
                 tokens.append(Token(lexeme.strip('$'), TokenType.HEX_NUM, line_no))
@@ -388,6 +399,7 @@ def lexical_analysis(lines: list):
                                   TokenType.OPR_ONE_OPERAND, TokenType.OPR_TWO_OPERAND,
                                   TokenType.OPR_THREE_OPERAND, TokenType.OPI_TWO_OPERAND,
                                   TokenType.OPI_THREE_OPERAND]:
+                    instr_number += 1
                     line_no += 1
     return tokens + [Token('', TokenType.END_OF_FILE, line_no)], symbol_table
 
@@ -410,15 +422,16 @@ class Instruction:
     shamt: int = 0
     offset26: int = 0
     directive: int = 0
+    line_no: int = 0
     next: Optional["Instruction"] = None
 
     def __str__(self):
         if INSTRUCTION_FORMATS[self.opcode.upper()] == "R":
-            return f"{self.opcode} {self.dest=} {self.src=} {self.trgt=} {self.shamt=}"
+            return f"Line {self.line_no}: {self.opcode} {self.dest=} {self.src=} {self.trgt=} {self.shamt=}"
         elif INSTRUCTION_FORMATS[self.opcode.upper()] == "I":
-            return f"{self.opcode} {self.dest=} {self.src=} {self.imm16=}"
+            return f"Line {self.line_no}: {self.opcode} {self.dest=} {self.src=} {self.imm16=}"
         elif INSTRUCTION_FORMATS[self.opcode.upper()] == "J":
-            return f"{self.opcode} {self.offset26=}"
+            return f"Line {self.line_no}: {self.opcode} {self.offset26=}"
         else:
             return self.directive
 
@@ -458,9 +471,6 @@ class Parser:
         token = self._get_token()
         if token.type != token_type:
             syntax_error(token, expected=token_type)
-        if isinstance(token_type, list):
-            if token.type not in token_type:
-                syntax_error(token, expected=token_type)
         return token
 
     @staticmethod
@@ -526,7 +536,7 @@ class Parser:
         OP_NO_OPERAND     = "NOP" | "HALT" | "RET" | "RETI"
         """
         opcode = self._expect(TokenType.OP_NO_OPERAND)
-        return Instruction(opcode=opcode.lexeme)
+        return Instruction(opcode=opcode.lexeme, line_no=opcode.line_no)
 
     def _parse_OPR_ONE_OPERAND(self):
         """
@@ -537,7 +547,7 @@ class Parser:
         src = self._vet_register(src_tok.lexeme)
         if src is None:
             syntax_error(src_tok, "valid register")
-        return Instruction(opcode=opcode.lexeme, src=src)
+        return Instruction(opcode=opcode.lexeme, src=src, line_no=opcode.line_no)
 
     def _parse_OPR_TWO_OPERAND(self):
         """
@@ -552,7 +562,7 @@ class Parser:
             syntax_error(dest_tok, "valid register")
         if src is None:
             syntax_error(src_tok, "valid register")
-        return Instruction(opcode=opcode.lexeme, dest=dest, src=src)
+        return Instruction(opcode=opcode.lexeme, dest=dest, src=src, line_no=opcode.line_no)
 
     def _parse_OPR_THREE_OPERAND(self):
         """
@@ -576,7 +586,7 @@ class Parser:
             trgt = self._vet_register(trgt_tok.lexeme)
             if trgt is None:
                 syntax_error(trgt_tok, "valid register")
-        return Instruction(opcode=opcode.lexeme, dest=dest, src=src, trgt=trgt, shamt=shamt)
+        return Instruction(opcode=opcode.lexeme, dest=dest, src=src, trgt=trgt, shamt=shamt, line_no=opcode.line_no)
 
     def _parse_OPI_THREE_OPERAND(self):
         """
@@ -594,7 +604,7 @@ class Parser:
         if not self._first(self._peek(1), [TokenType.HEX_NUM, TokenType.DEC_NUM]):
             syntax_error(self._peek(1), expected=[TokenType.HEX_NUM, TokenType.DEC_NUM])
         imm16 = self._parse_numerical_value()
-        return Instruction(opcode=opcode.lexeme, dest=dest, src=src, imm16=imm16)
+        return Instruction(opcode=opcode.lexeme, dest=dest, src=src, imm16=imm16, line_no=opcode.line_no)
 
     def _parse_OPI_TWO_OPERAND(self):
         """
@@ -606,7 +616,7 @@ class Parser:
         if dest is None:
             syntax_error(dest_tok, "valid register")
         imm16 = self._parse_numerical_value()
-        return Instruction(opcode=opcode.lexeme, dest=dest, imm16=imm16)
+        return Instruction(opcode=opcode.lexeme, dest=dest, imm16=imm16, line_no=opcode.line_no)
 
     def _parse_OP_JUMP(self):
         """
@@ -628,7 +638,7 @@ class Parser:
             offset26 = ((self.line_no - start) + 2)
             offset26 *= -1
 
-        return Instruction(opcode=opcode.lexeme, offset26=offset26)
+        return Instruction(opcode=opcode.lexeme, offset26=offset26, line_no=opcode.line_no)
 
     def _parse_numerical_value(self):
         if not self._first(self._peek(1), [TokenType.HEX_NUM, TokenType.DEC_NUM]):
@@ -676,10 +686,10 @@ def assemble_kernal(kernal_funcs: list, program_list, symbol_table):
                           f"{offset=} but range is {len(exe)} to {interrupt_table_start}", 8)
 
         try:
-            address = (symbol_table[kernal_func] - 1) * 4 # Covert from word offset to byte offset
+            address = (symbol_table[kernal_func] - 1) * 4  # Covert from word offset to byte offset
         except KeyError:
             general_error(f"{kernal_func} is not defined in the symbol table. "
-                                         f"It must be defined before adding to the interrupt table.", 10)
+                          f"It must be defined before adding to the interrupt table.", 10)
             return
         entry = interrupt_table_start - vector * 4
         write_uint32_to_buffer(exe, address, entry)

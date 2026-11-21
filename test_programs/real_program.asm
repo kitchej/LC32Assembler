@@ -2,7 +2,7 @@
 xor r0 r0 r0 ; Loop Counter
 xor r1 r1 r1 ; Loop Guard
 xor r2 r2 r2 ; Value to increment
-xor t0 t0 t0 ; Temporary for holding result of guard - counter
+xor t0 t0 t0 ; Temporary for holding result of guard or counter
 addi r1 r1 3
 addi r2 r2 $A
 loop:
