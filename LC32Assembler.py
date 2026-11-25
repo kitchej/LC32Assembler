@@ -679,6 +679,7 @@ def assemble_kernal(kernal_funcs: list, program_list, symbol_table):
     kernal_rom[:len(exe)] = exe
     interrupt_table_start = 0x3FFC
     next_entry = 0
+
     for vector, kernal_func in enumerate(kernal_funcs):
         offset = interrupt_table_start - next_entry
         if not len(exe) < offset <= interrupt_table_start:
@@ -691,8 +692,8 @@ def assemble_kernal(kernal_funcs: list, program_list, symbol_table):
             general_error(f"{kernal_func} is not defined in the symbol table. "
                           f"It must be defined before adding to the interrupt table.", 10)
             return
-        entry = interrupt_table_start - vector * 4
-        write_uint32_to_buffer(exe, address, entry)
+        entry = interrupt_table_start - (vector * 4)
+        write_uint32_to_buffer(kernal_rom, entry, address)
         if ARGS.debug:
             print(f"{kernal_func=}, address={symbol_table[kernal_func]}")
         next_entry += 4
