@@ -49,4 +49,5 @@ putc:                   ; void putc(char out_char)
 exit:
     reti
 getc:
+    
     reti
