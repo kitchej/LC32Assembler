@@ -34,9 +34,18 @@ hex_num          = $HEX_DIGIT {HEX_DIGIT}
 dec_num          = DIGIT {DIGIT}
 symbol           = CHAR {CHAR | DIGIT}
 """
+import argparse
 from src.parser import Parser
 from src.utils import *
 from src.lexer import lexical_analysis
+
+PARSER = argparse.ArgumentParser(description="Assembler for the LC32")
+PARSER.add_argument("filename", help="Assembly file to assemble")
+PARSER.add_argument("-d", "--debug", action="store_true", help="Print debugging output")
+PARSER.add_argument("-x", "--hexdump", action="store_true", help="Show hex dump of executable")
+PARSER.add_argument("-o", "--output", help="Path to outputfile")
+PARSER.add_argument("-k", "--kernal", action="store_true", help="Assemble system kernal")
+ARGS = PARSER.parse_args()
 
 def assemble_kernal(kernal_funcs: list, program_list, symbol_table):
     exe = assemble_executable(program_list)
@@ -73,6 +82,17 @@ def assemble_executable(program_list):
     curr = program_list
     offset = 0
     while curr is not None:
+        # Handle Memory Blocks
+        if isinstance(curr, MemBlock):
+            block = curr.data
+            window_start = 0
+            window_end = 4
+            while window_end <= len(block):
+                instructions.append(block[window_start:window_end])
+                window_start = window_end
+                window_end += 4
+            curr = curr.next
+            continue
         opcode = curr.opcode.upper()
         try:
             instr_format = INSTRUCTION_FORMATS[opcode]
@@ -95,10 +115,14 @@ def assemble_executable(program_list):
 
     buffer = bytearray(len(instructions) * 4)
     for instr in instructions:
-        write_uint32_to_buffer(buffer, offset, instr)
+        if isinstance(instr, bytearray):
+            write_bytes_to_buffer(buffer, offset, instr)
+        else:
+            write_uint32_to_buffer(buffer, offset, instr)
         offset += 4
     if ARGS.hexdump:
         print_word_hexdump(buffer, 0, offset)
+        pass
     return buffer
 
 

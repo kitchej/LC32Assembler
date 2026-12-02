@@ -1,13 +1,4 @@
-"""
-Parse functions
-
-Parameters: token_list
-Returns: linked list of Instruction objects
-"""
 from src.utils import *
-
-import sys
-import traceback
 
 class Parser:
     def __init__(self, tokens, symbol_table):
@@ -16,6 +7,10 @@ class Parser:
         self.line_no = 0
 
     def parse_program(self):
+        """
+        Main Parse function
+        Returns: linked list of Instruction objects
+        """
         return self._parse_instruction_list()
 
     def _peek(self, how_far):
@@ -55,7 +50,7 @@ class Parser:
 
     def _parse_instruction_list(self):
         """
-        Instruction_list = (DIRECTIVE | LABEL | Instruction) {DIRECTIVE | LABEL | Instruction}
+        Instruction_list = (MEMBLOCK | LABEL | Instruction) {MEMBLOCK | LABEL | Instruction}
         """
         next_token = self._peek(1)
         instruction_list = None
@@ -63,7 +58,7 @@ class Parser:
         while next_token.type != TokenType.END_OF_FILE:
             if instruction_list is None:
                 instruction_list = self._parse_Instruction()
-                if instruction_list is None:
+                if instruction_list is None: # End of file reached
                     break
                 current_instruction = instruction_list
             else:
@@ -83,6 +78,9 @@ class Parser:
         token = self._peek(1)
         if token.type == TokenType.END_OF_FILE:
             return None
+        if token.type == TokenType.MEMBLOCK:
+            tok = self._expect(TokenType.MEMBLOCK)
+            return MemBlock(data=tok.lexeme, line_no=tok.line_no)
         opcode = token.lexeme.upper()
         instruction = None
         if opcode in OP_NO_OPERAND_KEYWORDS:
@@ -206,9 +204,7 @@ class Parser:
                 syntax_error(label, msg=f"{label.lexeme} is not defined")
                 return
 
-            # Must account for pc + 4 at end of each instruction.
-            # In this case, we are working with a word offset, so we add 1 to offset current line and 1 for pc + 4
-            offset26 = ((self.line_no - start) + 2)
+            offset26 = ((self.line_no - (start // 4)) + 1)
             offset26 *= -1
 
         return Instruction(opcode=opcode.lexeme, offset26=offset26, line_no=opcode.line_no)

@@ -1,18 +1,9 @@
-import argparse
 import sys
 import traceback
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import NamedTuple, Optional
 import struct
-
-PARSER = argparse.ArgumentParser(description="Assembler for the LC32")
-PARSER.add_argument("filename", help="Assembly file to assemble")
-PARSER.add_argument("-d", "--debug", action="store_true", help="Print debugging output")
-PARSER.add_argument("-x", "--hexdump", action="store_true", help="Show hex dump of executable")
-PARSER.add_argument("-o", "--output", help="Path to outputfile")
-PARSER.add_argument("-k", "--kernal", action="store_true", help="Assemble system kernal")
-ARGS = PARSER.parse_args()
 
 KEYWORD_TABLE = {}
 OP_NO_OPERAND_KEYWORDS = ["NOP", "HALT", "RET", "RETI"]
@@ -124,6 +115,43 @@ OPCODES = {
     'RETI': 33,
 }
 
+@dataclass
+class Symbol:
+    def __init__(self, name, address):
+        self.name = name
+        self.address = address
+
+    def __str__(self):
+        return self.name
+
+    def __repr__(self):
+        return f"{self.name=}\n{self.address}"
+
+@dataclass
+class String(Symbol):
+    def __init__(self, name, address, string):
+        super().__init__(name, address)
+        self.string = string
+        self.size = len(self.string)
+        while (self.size % 4) != 0:
+            self.string.append('\x00')
+            self.size = len(self.string)
+
+    def __repr__(self):
+        return f"{self.name=}\n{self.size=}\n{self.size=}\n{self.string=}\n"
+
+
+@dataclass
+class ReservedBlock(Symbol):
+    """Must be divisible by 4, assembler should enforce this"""
+    def __init__(self, name, address, size, fill):
+        super().__init__(name, address)
+        self.size = size
+        self.fill = fill
+
+    def __repr__(self):
+        return f"{self.name=}\n{self.size=}\n{self.fill=}\n{self.size=}"
+
 class TokenType(Enum):
     END_OF_FILE = auto()
 
@@ -142,7 +170,8 @@ class TokenType(Enum):
     SYMBOL = auto()
     LABEL = auto()
     DIRECTIVE = auto()
-    STRING = auto()
+    MEMBLOCK = auto()
+
 
 @dataclass
 class Instruction:
@@ -153,9 +182,8 @@ class Instruction:
     imm16: int = 0
     shamt: int = 0
     offset26: int = 0
-    directive: int = 0
     line_no: int = 0
-    next: Optional["Instruction"] = None
+    next = None
 
     def __str__(self):
         if INSTRUCTION_FORMATS[self.opcode.upper()] == "R":
@@ -164,11 +192,19 @@ class Instruction:
             return f"Line {self.line_no}: {self.opcode} {self.dest=} {self.src=} {self.imm16=}"
         elif INSTRUCTION_FORMATS[self.opcode.upper()] == "J":
             return f"Line {self.line_no}: {self.opcode} {self.offset26=}"
-        else:
-            return self.directive
 
 
-for words, type in [
+@dataclass
+class MemBlock:
+    data: any = None
+    line_no: int = 0
+    next = None
+
+    def __str__(self):
+        return f"Line {self.line_no}: Memory Block of size {len(self.data)}. Preview: {self.data[:16]}"
+
+
+for words, _type in [
     (OP_NO_OPERAND_KEYWORDS, TokenType.OP_NO_OPERAND),
     (OPR_ONE_OPERAND_KEYWORDS, TokenType.OPR_ONE_OPERAND),
     (OPR_TWO_OPERAND_KEYWORDS, TokenType.OPR_TWO_OPERAND),
@@ -178,11 +214,11 @@ for words, type in [
     (OP_JUMP_KEYWORDS, TokenType.OP_JUMP),
 ]:
     for w in words:
-        KEYWORD_TABLE[w] = type
+        KEYWORD_TABLE[w] = _type
 
 
 class Token(NamedTuple):
-    lexeme: str
+    lexeme: str | bytearray
     type: TokenType
     line_no: int
 
@@ -227,7 +263,7 @@ def encode_jtype(opcode, offset26):
     return instruction & 0xFFFFFFFF
 
 
-def write_uint32_to_buffer(buffer, offset, value):
+def write_uint32_to_buffer(buffer, offset, value: int):
     """
     Write a 32-bit unsigned integer to a byte buffer in little-endian format.
 
@@ -236,8 +272,18 @@ def write_uint32_to_buffer(buffer, offset, value):
         offset: byte offset in the buffer
         value: 32-bit unsigned integer value
     """
-    buffer[offset:offset + 4] = struct.pack('<I', value & 0xFFFFFFFF)
+    buffer[offset:offset + 4] = struct.pack('<I', value)
 
+def write_bytes_to_buffer(buffer, offset, value: bytes):
+    """
+    Write a string of raw bytes to a byte buffer in little-endian format.
+
+    Args:
+        buffer: bytearray to write to
+        offset: byte offset in the buffer
+        value: bytes-like object
+    """
+    buffer[offset:offset + 4] = struct.pack('<4B', value[0], value[1], value[2], value[3])
 
 def print_word_hexdump(buffer, start_offset, end_offset):
     """
@@ -280,8 +326,7 @@ def syntax_error(token, expected=None, msg=None):
         raise TooManyArguments("Cannot supply both a msg and an expected token")
     elif msg is None and expected is None:
         raise MissingErrorArgument("Must supply either a msg or an expected token")
-    if ARGS.debug:
-        traceback.print_stack()
+    traceback.print_stack()
     sys.exit(5)
 
 
@@ -290,8 +335,7 @@ def parser_error(line_no, msg):
     For when parser itself fails
     """
     print(f"Parser error while parsing line {line_no}: {msg}")
-    if ARGS.debug:
-        traceback.print_stack()
+    traceback.print_stack()
     sys.exit(6)
 
 
@@ -300,13 +344,11 @@ def assembler_error(instruction, msg):
     For when the assembling step breaks
     """
     print(f"Error while assembling {instruction} instruction: {msg}")
-    if ARGS.debug:
-        traceback.print_stack()
+    traceback.print_stack()
     sys.exit(7)
 
 
 def general_error(msg, exit_code):
     print(msg)
-    if ARGS.debug:
-        traceback.print_stack()
+    traceback.print_stack()
     sys.exit(exit_code)
