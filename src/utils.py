@@ -2,7 +2,7 @@ import sys
 import traceback
 from dataclasses import dataclass
 from enum import Enum, auto
-from typing import NamedTuple, Optional
+from typing import NamedTuple
 import struct
 
 KEYWORD_TABLE = {}
@@ -10,7 +10,7 @@ OP_NO_OPERAND_KEYWORDS = ["NOP", "HALT", "RET", "RETI"]
 OPR_ONE_OPERAND_KEYWORDS = ["JALA"]
 OPR_TWO_OPERAND_KEYWORDS = ["NOT", "LBI", "LWI", "SBI", "SWI"]
 OPR_THREE_OPERAND_KEYWORDS = ["ADD", "AND", "DIV", "LBS", "MULT", "OR", "RBS", "SUB", "XOR"]
-OPI_TWO_OPERAND_KEYWORDS = ["LB", "LW", "SB", "SW"]
+OPI_TWO_OPERAND_KEYWORDS = ["LB", "LW", "SB", "SW", "LEA"]
 OPI_THREE_OPERAND_KEYWORDS = ["ADDI", "ANDI", "ORI", "SUBI", "XORI"]
 OP_JUMP_KEYWORDS = ["BRN", "BRP", "BRZ", "JAL", "JMP", "INTER"]
 
@@ -49,6 +49,7 @@ INSTRUCTION_FORMATS = {
     "XORI": "I",
     "HALT": "R",
     "RETI": "J",
+    "LEA" : "I"
 }
 
 REGISTERS = {
@@ -113,6 +114,7 @@ OPCODES = {
     'XORI': 31,
     'HALT': 32,
     'RETI': 33,
+    'LEA' : 34,
 }
 
 @dataclass

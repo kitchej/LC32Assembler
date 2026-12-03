@@ -179,14 +179,26 @@ class Parser:
 
     def _parse_OPI_TWO_OPERAND(self):
         """
-        OPI_TWO_OPERAND   = "LB" | "LW" | "SB" | "SW"
+        OPI_TWO_OPERAND   = "LB" | "LW" | "SB" | "SW" | "LEA"
         """
         opcode = self._expect(TokenType.OPI_TWO_OPERAND)
         dest_tok = self._expect(TokenType.SYMBOL)
         dest = self._vet_register(dest_tok.lexeme)
         if dest is None:
             syntax_error(dest_tok, "valid register")
-        imm16 = self._parse_numerical_value()
+
+        if self._first(self._peek(1), [TokenType.HEX_NUM, TokenType.DEC_NUM]):
+            imm16 = self._parse_numerical_value()
+        else:
+            label = self._expect(TokenType.SYMBOL)
+            try:
+                start = self.symbol_table[label.lexeme]
+            except KeyError:
+                syntax_error(label, msg=f"{label.lexeme} is not defined")
+                return
+
+            imm16 = ((self.line_no - (start // 4)) + 1)
+            imm16 *= -1
         return Instruction(opcode=opcode.lexeme, dest=dest, imm16=imm16, line_no=opcode.line_no)
 
     def _parse_OP_JUMP(self):

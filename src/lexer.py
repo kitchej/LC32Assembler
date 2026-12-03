@@ -38,8 +38,10 @@ def lexical_analysis(lines: list):
     symbol_table = {}
     address = 0
     line_no = 1
-    for line in [shlex.split(line, comments=';') for line in lines]:
+    for line in [shlex.split(line) for line in lines]:
         # Directives
+        if len(line) == 0:
+            continue
         if line[0][0] == '.':
             if line[0] == ".string":
                 tokens.append(string(line, line_no))
@@ -51,6 +53,7 @@ def lexical_analysis(lines: list):
         for lexeme in line:
             # Comment
             if lexeme[0] == ';':
+                line_no += 1
                 break
 
             # Label
