@@ -61,7 +61,7 @@ def assemble_kernal(kernal_funcs: list, program_list, symbol_table):
                           f"{offset=} but range is {len(exe)} to {interrupt_table_start}", 8)
 
         try:
-            address = (symbol_table[kernal_func] - 1) * 4  # Covert from word offset to byte offset
+            address = symbol_table[kernal_func]  # Covert from word offset to byte offset
         except KeyError:
             general_error(f"{kernal_func} is not defined in the symbol table. "
                           f"It must be defined before adding to the interrupt table.", 10)
@@ -97,12 +97,12 @@ def assemble_executable(program_list):
         try:
             instr_format = INSTRUCTION_FORMATS[opcode]
         except KeyError:
-            assembler_error(curr.opcode, f"{opcode} has an unknown format")
+            assembler_error(curr.opcode, f"{opcode} has an unknown format", debug=ARGS.debug)
             return
         try:
             opcode = OPCODES[opcode]
         except KeyError:
-            assembler_error(curr.opcode, f"{opcode} is not a valid instruction")
+            assembler_error(curr.opcode, f"{opcode} is not a valid instruction", debug=ARGS.debug)
             return
 
         if instr_format == "R":
@@ -143,10 +143,10 @@ def main():
     data_offset = 0
     # Lexical analysis
     print("Analyzing file")
-    tokens, symbol_table = lexical_analysis(input_program)
+    tokens, symbol_table = lexical_analysis(input_program, ARGS.debug)
     # Parse
     print("Parsing file")
-    parser = Parser(tokens, symbol_table)
+    parser = Parser(tokens, symbol_table, ARGS.debug)
     program_list = parser.parse_program()
     if ARGS.debug:
         curr = program_list
@@ -158,7 +158,7 @@ def main():
     # Convert to LC32 machine code
     if ARGS.kernal:
         print("Building kernal")
-        executable = assemble_kernal(["putc"], program_list, parser.symbol_table)
+        executable = assemble_kernal(["putc", "getc"], program_list, parser.symbol_table)
     else:
         print("Assembling executable")
         executable = assemble_executable(program_list)

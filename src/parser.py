@@ -1,11 +1,11 @@
 from src.utils import *
 
 class Parser:
-    def __init__(self, tokens, symbol_table):
+    def __init__(self, tokens, symbol_table, debug=False):
         self.tokens = tokens
         self.symbol_table = symbol_table
         self.line_no = 0
-
+        self.debug = debug
     def parse_program(self):
         """
         Main Parse function
@@ -21,7 +21,8 @@ class Parser:
             return Token("", TokenType.END_OF_FILE, 0)
         if how_far > len(self.tokens) or how_far < 0:
             parser_error(self.line_no,
-                         f"\nParser.peek({how_far}) requested to peek beyond size of tokens list ({len(self.tokens) - 1})")
+                         f"\nParser.peek({how_far}) requested to peek beyond size of tokens list ({len(self.tokens) - 1})",
+                         debug=self.debug)
         return self.tokens[how_far - 1]
 
     def _get_token(self):
@@ -38,7 +39,7 @@ class Parser:
         """
         token = self._get_token()
         if token.type != token_type:
-            syntax_error(token, expected=token_type)
+            syntax_error(token.line_no, f"got {token.type} but expected {token_type}", debug=self.debug)
         return token
 
     @staticmethod
@@ -98,7 +99,7 @@ class Parser:
         elif opcode in OP_JUMP_KEYWORDS:
             instruction = self._parse_OP_JUMP()
         else:
-            syntax_error(token, expected="an opcode")
+            syntax_error(token.line_no, f"Expected an opcode", debug=self.debug)
 
         return instruction
 
@@ -117,7 +118,7 @@ class Parser:
         src_tok = self._expect(TokenType.SYMBOL)
         src = self._vet_register(src_tok.lexeme)
         if src is None:
-            syntax_error(src_tok, "valid register")
+            syntax_error(src_tok.line_no, "expected a valid register", debug=self.debug)
         return Instruction(opcode=opcode.lexeme, src=src, line_no=opcode.line_no)
 
     def _parse_OPR_TWO_OPERAND(self):
@@ -130,9 +131,9 @@ class Parser:
         dest = self._vet_register(dest_tok.lexeme)
         src = self._vet_register(src_tok.lexeme)
         if dest is None:
-            syntax_error(dest_tok, "valid register")
+            syntax_error(dest_tok.line_no, "expected a valid register", debug=self.debug)
         if src is None:
-            syntax_error(src_tok, "valid register")
+            syntax_error(src_tok.line_no, "expected a valid register", debug=self.debug)
         return Instruction(opcode=opcode.lexeme, dest=dest, src=src, line_no=opcode.line_no)
 
     def _parse_OPR_THREE_OPERAND(self):
@@ -145,9 +146,9 @@ class Parser:
         dest = self._vet_register(dest_tok.lexeme)
         src = self._vet_register(src_tok.lexeme)
         if dest is None:
-            syntax_error(dest_tok, "valid register")
+            syntax_error(dest_tok.line_no, "expected a valid register", debug=self.debug)
         if src is None:
-            syntax_error(src_tok, "valid register")
+            syntax_error(src_tok.line_no, "expected a valid register", debug=self.debug)
         shamt = 0
         trgt = 0
         if opcode.lexeme.upper() == "LBS" or opcode.lexeme.upper() == "RBS":
@@ -156,7 +157,7 @@ class Parser:
             trgt_tok = self._expect(TokenType.SYMBOL)
             trgt = self._vet_register(trgt_tok.lexeme)
             if trgt is None:
-                syntax_error(trgt_tok, "valid register")
+                syntax_error(trgt_tok.line_no, "expected a valid register", debug=self.debug)
         return Instruction(opcode=opcode.lexeme, dest=dest, src=src, trgt=trgt, shamt=shamt, line_no=opcode.line_no)
 
     def _parse_OPI_THREE_OPERAND(self):
@@ -169,11 +170,11 @@ class Parser:
         dest = self._vet_register(dest_tok.lexeme)
         src = self._vet_register(src_tok.lexeme)
         if dest is None:
-            syntax_error(dest_tok, "valid register")
+            syntax_error(dest_tok.line_no, "expected a valid register", debug=self.debug)
         if src is None:
-            syntax_error(src_tok, "valid register")
+            syntax_error(src_tok.line_no, "expected a valid register", debug=self.debug)
         if not self._first(self._peek(1), [TokenType.HEX_NUM, TokenType.DEC_NUM]):
-            syntax_error(self._peek(1), expected=[TokenType.HEX_NUM, TokenType.DEC_NUM])
+            syntax_error(self._peek(1).line_no, f"Expected a decimal or a hexadecimal value", debug=self.debug)
         imm16 = self._parse_numerical_value()
         return Instruction(opcode=opcode.lexeme, dest=dest, src=src, imm16=imm16, line_no=opcode.line_no)
 
@@ -185,7 +186,7 @@ class Parser:
         dest_tok = self._expect(TokenType.SYMBOL)
         dest = self._vet_register(dest_tok.lexeme)
         if dest is None:
-            syntax_error(dest_tok, "valid register")
+            syntax_error(dest_tok.line_no, "expected a valid register", debug=self.debug)
 
         if self._first(self._peek(1), [TokenType.HEX_NUM, TokenType.DEC_NUM]):
             imm16 = self._parse_numerical_value()
@@ -194,7 +195,7 @@ class Parser:
             try:
                 start = self.symbol_table[label.lexeme]
             except KeyError:
-                syntax_error(label, msg=f"{label.lexeme} is not defined")
+                syntax_error(label.line_no, msg=f"{label.lexeme} is not defined", debug=self.debug)
                 return
 
             imm16 = ((self.line_no - (start // 4)) + 1)
@@ -213,7 +214,7 @@ class Parser:
             try:
                 start = self.symbol_table[label.lexeme]
             except KeyError:
-                syntax_error(label, msg=f"{label.lexeme} is not defined")
+                syntax_error(label.line_no, msg=f"{label.lexeme} is not defined", debug=self.debug)
                 return
 
             offset26 = ((self.line_no - (start // 4)) + 1)
@@ -223,7 +224,7 @@ class Parser:
 
     def _parse_numerical_value(self):
         if not self._first(self._peek(1), [TokenType.HEX_NUM, TokenType.DEC_NUM]):
-            syntax_error(self._peek(1), expected=[TokenType.HEX_NUM, TokenType.DEC_NUM])
+            syntax_error(self._peek(1).line_no, "Expected a decimal or a hexadecimal value", debug=self.debug)
         value = self._get_token()
         num = 0
         if value.type == TokenType.HEX_NUM:

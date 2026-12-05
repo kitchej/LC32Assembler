@@ -117,43 +117,6 @@ OPCODES = {
     'LEA' : 34,
 }
 
-@dataclass
-class Symbol:
-    def __init__(self, name, address):
-        self.name = name
-        self.address = address
-
-    def __str__(self):
-        return self.name
-
-    def __repr__(self):
-        return f"{self.name=}\n{self.address}"
-
-@dataclass
-class String(Symbol):
-    def __init__(self, name, address, string):
-        super().__init__(name, address)
-        self.string = string
-        self.size = len(self.string)
-        while (self.size % 4) != 0:
-            self.string.append('\x00')
-            self.size = len(self.string)
-
-    def __repr__(self):
-        return f"{self.name=}\n{self.size=}\n{self.size=}\n{self.string=}\n"
-
-
-@dataclass
-class ReservedBlock(Symbol):
-    """Must be divisible by 4, assembler should enforce this"""
-    def __init__(self, name, address, size, fill):
-        super().__init__(name, address)
-        self.size = size
-        self.fill = fill
-
-    def __repr__(self):
-        return f"{self.name=}\n{self.size=}\n{self.fill=}\n{self.size=}"
-
 class TokenType(Enum):
     END_OF_FILE = auto()
 
@@ -301,38 +264,17 @@ def print_word_hexdump(buffer, start_offset, end_offset):
         print(f"{offset:08x}: {word:08x}")
 
 
-class MissingErrorArgument(Exception):
-    def __init__(self, msg):
-        self.msg = msg
-        super().__init__(self.msg)
-
-
-class TooManyArguments(Exception):
-    def __init__(self, msg):
-        self.msg = msg
-        super().__init__(self.msg)
-
-
-def syntax_error(token, expected=None, msg=None):
+def syntax_error(line_no, msg, debug=False):
     """
     For bad syntax in the input program
     """
-    print("SYNTAX ERROR: ", end='')
-    if expected is None and msg is not None:
-        print(msg)
-    elif msg is None and expected is not None:
-        print(f"Syntax error on line {token.line_no}: '{token.lexeme}'\nExpected {expected}, "
-              f"but got {token.type} instead.")
-
-    elif msg and expected:
-        raise TooManyArguments("Cannot supply both a msg and an expected token")
-    elif msg is None and expected is None:
-        raise MissingErrorArgument("Must supply either a msg or an expected token")
-    traceback.print_stack()
+    print(f"Syntax error on line {line_no}: {msg}")
+    if debug:
+        traceback.print_stack()
     sys.exit(5)
 
 
-def parser_error(line_no, msg):
+def parser_error(line_no, msg, debug=False):
     """
     For when parser itself fails
     """
@@ -341,7 +283,7 @@ def parser_error(line_no, msg):
     sys.exit(6)
 
 
-def assembler_error(instruction, msg):
+def assembler_error(instruction, msg, debug=False):
     """
     For when the assembling step breaks
     """

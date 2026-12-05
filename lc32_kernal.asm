@@ -15,6 +15,8 @@ init:
     xor v1 v1 v1
     xor sp sp sp
     xor sf sf sf
+    addi sp sp $FFFC
+    addi sf sf $FFFC
     xor t0 t0 t0
     xor t1 t1 t1
     xor t2 t2 t2
@@ -36,7 +38,7 @@ putc:                   ; void putc(char out_char)
     addi t1 t1 $4001    ; int* ready_reg = $4001
     sbi t0 a0           ; char_reg = out_char
     sbi t1 t2           ; ready_reg = 1
- wait:
+ wait_putc:
     ; bool is_ready = 1
     ; while (ready_reg == 1){
     ;   is_ready = *ready_reg;
@@ -44,11 +46,19 @@ putc:                   ; void putc(char out_char)
     ; }
     lbi t3 t1
     or t3 t3 t3
-    brz exit
-    jmp wait
-exit:
+    brz exit_putc
+    jmp wait_putc
+exit_putc:
     reti
 getc:
-    reti
-puts:
+    xor t0 t0 t0
+    xor t1 t1 t1
+    xor t2 t2 t2
+    addi t0 t0 $4002
+    addi t1 t1 $4003
+wait_getc:
+    lbi t2 t0
+    subi t2 t2 1
+    brn wait_getc
+    lbi v0 t1
     reti
