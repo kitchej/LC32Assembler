@@ -1,4 +1,14 @@
 init:
+    ; Init the stack at 0x07FFFFFFC
+    xor sp sp sp
+    xor sf sf sf
+    addi sp sp $7FFF
+    lbs sp sp 12
+    addi sp sp $0FFC
+    addi sf sf $7FFF
+    lbs sf sf 12
+    addi sf sf $0FFC
+    ; clear all registers of possible junk
     xor r0 r0 r0
     xor r1 r1 r1
     xor r2 r2 r2
@@ -13,10 +23,6 @@ init:
     xor a2 a2 a2
     xor v0 v0 v0
     xor v1 v1 v1
-    xor sp sp sp
-    xor sf sf sf
-    addi sp sp $FFFC
-    addi sf sf $FFFC
     xor t0 t0 t0
     xor t1 t1 t1
     xor t2 t2 t2
@@ -42,7 +48,6 @@ putc:                   ; void putc(char out_char)
     ; bool is_ready = 1
     ; while (ready_reg == 1){
     ;   is_ready = *ready_reg;
-    ;   is_ready = is_ready | is_ready
     ; }
     lbi t3 t1
     or t3 t3 t3
@@ -53,12 +58,14 @@ exit_putc:
 getc:
     xor t0 t0 t0
     xor t1 t1 t1
-    xor t2 t2 t2
-    addi t0 t0 $4002
-    addi t1 t1 $4003
+    xor t2 t2 t2        ; For ready reg comparison
+    xor t3 t3 t3        ; holds zero for clearing ready reg
+    addi t0 t0 $4002    ; Char reg
+    addi t1 t1 $4003    ; Ready reg
 wait_getc:
-    lbi t2 t0
-    subi t2 t2 1
-    brn wait_getc
-    lbi v0 t1
+    lbi t2 t1           ; Read
+    or t2 t2 t2         ; if Ready Reg is zero:
+    brz wait_getc       ;   wait
+    lbi v0 t0
+    sbi t1 t3
     reti
