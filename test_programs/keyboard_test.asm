@@ -18,10 +18,21 @@ start_test:
     addi a0 v0 0
     addi r0 v0 0
     subi r0 r0 $A ; Check if newline
-    brz exit
-    inter 0
+    brz print
+    jal stack_val ; inter 0
     jmp start_test
+print:
+    addi sp sp 1
+    lbi a0 sp
+    inter 0
+    sub t0 sf sp
+    brz exit
+    jmp print
 exit:
     halt
+stack_val:
+    sbi sp v0
+    subi sp sp 1
+    ret
 str:
 .string "Press 'Enter' to quit\n"
